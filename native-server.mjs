@@ -16,6 +16,11 @@ const interpreters = {
   python: ["/usr/bin/python3", ["-I", "-B"], ".py"],
   powershell: ["/usr/bin/pwsh", ["-NoProfile", "-NonInteractive", "-File"], ".ps1"]
 };
+const inlineInterpreters = {
+  bash: ["/usr/bin/bash", ["--noprofile", "--norc", "-c"]],
+  python: ["/usr/bin/python3", ["-I", "-B", "-c"]],
+  powershell: ["/usr/bin/pwsh", ["-NoProfile", "-NonInteractive", "-Command"]]
+};
 let busy = false;
 function resolveInside(relative, type) {
   if (path.isAbsolute(relative)) throw Error("Relative path required");
@@ -26,29 +31,36 @@ function resolveInside(relative, type) {
   return resolved;
 }
 function makeServer() {
-  const server = new McpServer({name:"aeqh-native-bootstrap", version:"0.1.0"});
+  const server = new McpServer({name:"aeqh-native-bootstrap", version:"0.1.1"});
   const reply = (obj, error=false) => ({content:[{type:"text",text:JSON.stringify(obj)}],isError:error});
   server.registerTool("execution", {
-    description:"Run an existing engineering script in the dedicated native Ubuntu workspace as a nonroot identity. No sudo or host privilege delegation.",
+    description:"Run an inline engineering command or an existing script as a nonroot identity in the admitted workspace. No sudo or host privilege delegation.",
     inputSchema:z.object({
       interpreter:z.enum(["bash","python","powershell"]),
-      scriptPath:z.string().min(1).max(500),
+      scriptPath:z.string().min(1).max(500).optional(),
+      command:z.string().min(1).max(16384).optional(),
       cwd:z.string().max(500).default("."),
       args:z.array(z.string().max(1000)).max(32).default([]),
       timeoutMs:z.number().int().min(1000).max(120000).default(30000)
     }).strict().shape
-  }, async ({interpreter,scriptPath,cwd,args,timeoutMs}) => {
+  }, async ({interpreter,scriptPath,command,cwd,args,timeoutMs}) => {
     if (busy) return reply({ok:false,status:"BUSY"},true);
     let script, directory;
+    if ((scriptPath === undefined) === (command === undefined) || (command !== undefined && args.length)) {
+      return reply({ok:false,status:"INVALID_INPUT",error:"Supply exactly one of scriptPath or command; args are for scriptPath only"},true);
+    }
     try {
-      script=resolveInside(scriptPath,"file"); directory=resolveInside(cwd,"directory");
-      if (!script.endsWith(interpreters[interpreter][2])) throw Error("Interpreter and extension mismatch");
+      directory=resolveInside(cwd,"directory");
+      if (scriptPath !== undefined) {
+        script=resolveInside(scriptPath,"file");
+        if (!script.endsWith(interpreters[interpreter][2])) throw Error("Interpreter and extension mismatch");
+      }
     } catch(e) { return reply({ok:false,status:"PATH_REJECTED",error:e.message},true); }
     busy=true;
-    const [exe,prefix]=interpreters[interpreter];
+    const [exe,prefix]=command === undefined ? interpreters[interpreter] : inlineInterpreters[interpreter];
     try {
       const result=await new Promise(resolve => {
-        execFile(exe,[...prefix,script,...args],{cwd:directory,timeout:timeoutMs,maxBuffer:65536,killSignal:"SIGKILL",env:{PATH:"/usr/local/bin:/usr/bin:/bin",HOME:root,LANG:"C.UTF-8"}},(error,stdout,stderr)=>resolve({ok:!error,status:error?"FAILED":"SUCCEEDED",exitCode:error?.code??0,signal:error?.signal??null,stdout,stderr,uid:process.getuid()}));
+        execFile(exe,command === undefined ? [...prefix,script,...args] : [...prefix,command],{cwd:directory,timeout:timeoutMs,maxBuffer:65536,killSignal:"SIGKILL",env:{PATH:"/usr/local/bin:/usr/bin:/bin",HOME:root,LANG:"C.UTF-8"}},(error,stdout,stderr)=>resolve({ok:!error,status:error?"FAILED":"SUCCEEDED",exitCode:error?.code??0,signal:error?.signal??null,stdout,stderr,uid:process.getuid()}));
       });
       return reply(result,!result.ok);
     } finally { busy=false; }
