@@ -1,0 +1,32 @@
+[Unit]
+Description=Temporary native nonroot AEQH engineering MCP
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=aeqh-native
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/aeqh-native
+Environment=AEQH_WORKSPACE=/var/lib/aeqh-native
+Environment=AEQH_PORT=18768
+LoadCredential=bootstrap-token:/etc/aeqh-native/bootstrap-token
+ExecStart=/usr/bin/node /opt/aeqh-native/native-server.mjs --http
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+KillMode=control-group
+UMask=0077
+RuntimeMaxSec=24h
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
