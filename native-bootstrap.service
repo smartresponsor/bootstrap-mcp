@@ -4,17 +4,26 @@ After=network.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+DynamicUser=no
+User=native-bootstrap
+Group=native-bootstrap
 StateDirectory=aeqh-native
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/aeqh-native
-Environment=AEQH_WORKSPACE=/var/lib/aeqh-native
+Environment=AEQH_WORKSPACE=/home/alex/smartresponse
+Environment=AEQH_EXEC_HOME=/var/lib/aeqh-native
+Environment=AEQH_GIT_TRUST_WORKSPACE=1
 Environment=AEQH_PORT=18768
 LoadCredential=bootstrap-token:/etc/aeqh-native/bootstrap-token
+ExecStartPre=/usr/bin/test -r /home/alex/smartresponse
+ExecStartPre=/usr/bin/test -w /home/alex/smartresponse
+ExecStartPre=/usr/bin/test -x /home/alex/smartresponse
 ExecStart=/usr/bin/node /opt/aeqh-native/native-server.mjs --http
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=yes
+ProtectHome=tmpfs
+BindPaths=/home/alex/smartresponse
+ReadWritePaths=/home/alex/smartresponse
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
