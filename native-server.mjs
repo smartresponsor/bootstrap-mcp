@@ -25,7 +25,8 @@ function executionEnvironment() {
   return {
     PATH: "/usr/local/bin:/usr/bin:/bin",
     HOME: process.env.AEQH_EXEC_HOME ?? root,
-    LANG: "C.UTF-8"
+    LANG: "C.UTF-8",
+    ...(process.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK } : {})
   };
 }
 let busy = false;
