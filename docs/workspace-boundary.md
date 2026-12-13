@@ -1,68 +1,75 @@
-# SmartResponse workspace boundary (deployment candidate)
+# SmartResponse workspace boundary — single engineering owner
 
-Canonical source: /home/alex/smartresponse. Service state: /var/lib/aeqh-native.
-The source unit admits the whole workspace at its original absolute path so
-absolute Git worktree pointers remain valid; no repository list is used.
+Canonical engineering owner: alex (User=alex, Group=alex).
+Canonical workspace: /home/alex/smartresponse.
+Service state: /var/lib/aeqh-native, separate from engineering source.
 
-## Operator preflight and migration (not executed by this commit)
+Bootstrap, Console MCP, Repo Facade and engineering runners share the canonical
+engineering identity. Bootstrap has no alternate Linux service user, no dynamic
+UID, no inter-user ACL architecture and no Git ownership exceptions. Access is
+defined by the workspace and operating-system sandbox, not by per-repository
+allowlists or multiple owners.
 
-- Capture installed unit, drop-ins, active service/transport, resolved workspace
-  path, UID/GID, ACLs, mount inventory, Git and systemd versions. Back up the
-  service definition, state ownership and ACL metadata securely. Do not print
-  credentials or change unrelated services.
-- Confirm the canonical root resolves to exactly the stated path. Inventory
-  nested mounts, symlinks and external dependency targets; reject unexpected
-  host mounts and do not add outside paths merely to make a test pass.
-- The existing DynamicUser identity must become a dedicated stable non-root
-  account named native-bootstrap, with its own group and no login or sudo.
-  Stop only Bootstrap when migrating; inspect any old /var/lib/private state
-  and migrate only its service-owned data deliberately, without recursively
-  changing ownership of the engineering checkout. Validate rollback.
-- Establish named ACLs for native-bootstrap and alex on the admitted tree,
-  including inherited directory defaults. Inspect effective masks and existing
-  ACLs before applying a reviewed change. Preserve original owners, modes,
-  executable bits and existing principals; do not chmod 777 or chown -R.
-  Do not follow symlinks or cross unexpected filesystem boundaries. New
-  files created with explicitly restrictive modes can suppress inherited
-  access; verify producer umasks and the actual creation paths. Shared write
-  permission means Bootstrap is trusted to modify engineering code.
-- Confirm Git supports the scoped safe.directory subtree syntax and verify
-  local Git inspection on alex-owned checkouts and actual linked worktrees.
-  The opt-in child environment limits the Git trust exception to the exact
-  root and its subtree. Do not set safe.directory=* or copy alex's SSH keys,
-  token, signing key, or entire home. Remote authenticated Git and signing
-  require separately approved credentials; this change does not supply them.
-- Validate unit syntax and the actual mount namespace on the Ubuntu host.
-  Keep ProtectHome=tmpfs with exactly one workspace bind; keep strict system
-  protection and non-root execution. Do not use ProtectHome=no.
-- Source changes are not runtime changes. The existing HTTP transport,
-  authentication, lifetime and tunnel configuration remain unchanged.
+The source unit exposes the whole workspace at its original absolute path so
+Git worktree pointers remain valid. Preserve ProtectHome=tmpfs, the single
+workspace bind and writable path, ProtectSystem=strict, NoNewPrivileges and
+empty capability sets. Do not expose the rest of alex's home directory.
 
-## Qualification gate (before accepting the new runtime)
+## Operator preflight and migration (source-only; not yet executed)
 
-From the actual MCP execution endpoint (not an SSH shell), verify nonzero UID,
-canonical pwd, read-only discovery across nested existing repositories, local
-git status / rev-parse including real worktrees, and creation/read/write/delete
-in one disposable directory under the root. Verify an alex-created test
-fixture is writable by Bootstrap and a Bootstrap-created fixture is writable
-by alex, including nested directories. Do not modify existing tracked files.
+- Capture the installed unit, drop-ins, service and transport health, effective
+  identity, workspace owner/mounts and existing state layout. Back up the
+  service configuration and state securely. Do not print credentials.
+- Verify alex and its primary group, non-root UID, exact canonical workspace
+  path, and ownership of canonical repositories and linked Git worktrees.
+  Report any noncanonical ownership as a defect. Do not mask it with
+  safe.directory overrides, new users, cross-user ACLs, chmod 777 or blanket
+  recursive ownership changes.
+- Stop only Bootstrap during migration. Inspect the previous DynamicUser state
+  (including any /var/lib/private/aeqh-native layout). Migrate only verified
+  Bootstrap state to alex ownership as necessary, preserving rollback evidence.
+  Do not create a native-bootstrap user or group. Do not change ownership of
+  the entire engineering workspace as part of this service migration.
+- The prior source proposal for a permanent separate account and ACLs was
+  superseded before runtime deployment. If independent preflight discovers
+  any such artifacts actually installed, report them and remove only
+  verified obsolete Bootstrap-specific artifacts through an approved cleanup.
+  Never delete an unrelated account, ACL, or service dependency.
+- Keep the child HOME separate from alex's real home. Do not copy personal
+  SSH keys, signing keys, tokens, or global Git config into service state.
+  Remote Git authentication and commit signing must use an independently
+  approved mechanism; they are not supplied by this ownership correction.
+- Inventory nested mounts, external dependency targets and symlinks. Reject
+  unexpected host mounts; do not expand the sandbox to satisfy tests.
+- Verify systemd unit syntax and the effective host namespace. Preserve
+  transport authentication, port, tunnel, lifetime and cleanup behavior.
 
-Verify parent traversal and external symlinks cannot be used to access private
-home data; verify writes to external host directories are denied. Inspect the
-actual namespace, not merely resolveInside() results. Check the service still
-has no sudo, no ambient capabilities, and no ability to alter the system unit.
-Check transport authentication and rollback readiness.
+## Runtime qualification gate
 
-**Known open security gate:** ProtectSystem=strict is a host write restriction,
-not a complete read sandbox. Current inline commands share the server UID
-and namespace; application path checks are not child process confinement.
-In particular, do not assume the loaded HTTP token is hidden from a child.
-Before production acceptance, demonstrate credential isolation and required
-external-read isolation using a child execution boundary; if not demonstrated,
-mark BLOCKED and do not activate this candidate. Do not inspect or disclose
-the token value in a test. Use a harmless canary or access-only checks.
+Use the actual MCP execution endpoint, not just SSH, to verify:
 
-Rollback: restore the previous installed unit and drop-ins, previous state
-layout/ownership and recorded ACLs, reload systemd, start only the prior
-Bootstrap service and confirm its original transport and execution health.
-No Console MCP or other production runtime activation is authorized here.
+- UID and GID match alex; UID is not zero. New disposable workspace fixtures
+  have canonical ownership and are usable by existing engineering tools.
+- Canonical cwd, existing nested repositories, real linked worktrees, local
+  git status/rev-parse and disposable repository creation/read/write/delete.
+  No per-repository exceptions and no modification of existing tracked files.
+- Other home data is inaccessible; outside-workspace writes are denied except
+  explicitly permitted service state/private temporary paths. Verify actual
+  execution containment, including absolute paths, symlinks and subprocesses.
+- No elevation, no ambient capabilities, no host service modification, valid
+  transport authentication and rollback readiness.
+
+**Open security gate:** A shared UID is an ownership decision, not an isolation
+mechanism. ProtectSystem=strict does not block all host reads. Inline commands
+currently share the MCP server UID and namespace. Same-UID host processes,
+IPC, procfs, transport credentials and child process confinement require
+explicit verification and an effective execution boundary. Do not claim
+these are isolated merely because the unit is non-root or ProtectHome is set.
+Do not inspect or disclose token values; use access-only checks or harmless
+canaries. If isolation is not demonstrated, mark BLOCKED and do not accept
+the candidate for runtime activation.
+
+Rollback: restore the previous installed unit/drop-ins and verified previous
+state layout and ownership, reload systemd, start only the previous Bootstrap
+service, and verify transport/execution health. No Console MCP or unrelated
+production service activation is authorized here.

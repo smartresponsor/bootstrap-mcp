@@ -5,14 +5,13 @@ After=network.target
 [Service]
 Type=simple
 DynamicUser=no
-User=native-bootstrap
-Group=native-bootstrap
+User=alex
+Group=alex
 StateDirectory=aeqh-native
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/aeqh-native
 Environment=AEQH_WORKSPACE=/home/alex/smartresponse
 Environment=AEQH_EXEC_HOME=/var/lib/aeqh-native
-Environment=AEQH_GIT_TRUST_WORKSPACE=1
 Environment=AEQH_PORT=18768
 LoadCredential=bootstrap-token:/etc/aeqh-native/bootstrap-token
 ExecStartPre=/usr/bin/test -r /home/alex/smartresponse

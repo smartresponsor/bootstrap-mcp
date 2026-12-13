@@ -14,10 +14,10 @@ test("admit exactly one canonical workspace while keeping state separate", () =>
   assert.ok(directives("Environment").includes("AEQH_EXEC_HOME=/var/lib/aeqh-native"));
   assert.deepEqual(directives("WorkingDirectory"), ["/var/lib/aeqh-native"]);
 });
-test("keep dedicated stable non-root identity and host protections", () => {
+test("use the canonical engineering owner and keep host protections", () => {
   assert.deepEqual(directives("DynamicUser"), ["no"]);
-  assert.deepEqual(directives("User"), ["native-bootstrap"]);
-  assert.deepEqual(directives("Group"), ["native-bootstrap"]);
+  assert.deepEqual(directives("User"), ["alex"]);
+  assert.deepEqual(directives("Group"), ["alex"]);
   assert.deepEqual(directives("ProtectHome"), ["tmpfs"]);
   assert.deepEqual(directives("ProtectSystem"), ["strict"]);
   assert.deepEqual(directives("NoNewPrivileges"), ["yes"]);
@@ -25,9 +25,9 @@ test("keep dedicated stable non-root identity and host protections", () => {
   assert.deepEqual(directives("AmbientCapabilities"), [""]);
   assert.deepEqual(directives("RuntimeMaxSec"), ["24h"]);
 });
-test("Git trust is opt-in and scoped; runtime qualification remains required", () => {
-  assert.ok(directives("Environment").includes("AEQH_GIT_TRUST_WORKSPACE=1"));
-  assert.match(source, /if \(root !== "\/home\/alex\/smartresponse"\)/);
-  assert.match(source, /GIT_CONFIG_VALUE_2: root \+ "\/\*"/);
-  assert.doesNotMatch(source, /GIT_CONFIG_VALUE_\d+: "\*"/);
+test("one engineering owner needs no Git ownership exception", () => {
+  assert.ok(!directives("Environment").some(value => value.startsWith("AEQH_GIT_TRUST_WORKSPACE=")));
+  assert.doesNotMatch(source, /GIT_CONFIG_(COUNT|KEY_|VALUE_)/);
+  assert.doesNotMatch(source, /safe\.directory/);
+  assert.doesNotMatch(unit, /^(User|Group)=native-bootstrap$/m);
 });

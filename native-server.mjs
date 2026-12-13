@@ -22,23 +22,11 @@ const inlineInterpreters = {
   powershell: ["/usr/bin/pwsh", ["-NoProfile", "-NonInteractive", "-Command"]]
 };
 function executionEnvironment() {
-  const env = {
+  return {
     PATH: "/usr/local/bin:/usr/bin:/bin",
     HOME: process.env.AEQH_EXEC_HOME ?? root,
     LANG: "C.UTF-8"
   };
-  // Opt in only on the dedicated SmartResponse service. Do not inherit
-  // operator credentials or change host/global Git configuration.
-  if (process.env.AEQH_GIT_TRUST_WORKSPACE === "1") {
-    if (root !== "/home/alex/smartresponse") throw Error("Unexpected Git trust root");
-    Object.assign(env, {
-      GIT_CONFIG_COUNT: "3",
-      GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "",
-      GIT_CONFIG_KEY_1: "safe.directory", GIT_CONFIG_VALUE_1: root,
-      GIT_CONFIG_KEY_2: "safe.directory", GIT_CONFIG_VALUE_2: root + "/*"
-    });
-  }
-  return env;
 }
 let busy = false;
 function resolveInside(relative, type) {
