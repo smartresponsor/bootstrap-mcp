@@ -21,6 +21,25 @@ const inlineInterpreters = {
   python: ["/usr/bin/python3", ["-I", "-B", "-c"]],
   powershell: ["/usr/bin/pwsh", ["-NoProfile", "-NonInteractive", "-Command"]]
 };
+function executionEnvironment() {
+  const env = {
+    PATH: "/usr/local/bin:/usr/bin:/bin",
+    HOME: process.env.AEQH_EXEC_HOME ?? root,
+    LANG: "C.UTF-8"
+  };
+  // Opt in only on the dedicated SmartResponse service. Do not inherit
+  // operator credentials or change host/global Git configuration.
+  if (process.env.AEQH_GIT_TRUST_WORKSPACE === "1") {
+    if (root !== "/home/alex/smartresponse") throw Error("Unexpected Git trust root");
+    Object.assign(env, {
+      GIT_CONFIG_COUNT: "3",
+      GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "",
+      GIT_CONFIG_KEY_1: "safe.directory", GIT_CONFIG_VALUE_1: root,
+      GIT_CONFIG_KEY_2: "safe.directory", GIT_CONFIG_VALUE_2: root + "/*"
+    });
+  }
+  return env;
+}
 let busy = false;
 function resolveInside(relative, type) {
   if (path.isAbsolute(relative)) throw Error("Relative path required");
@@ -60,7 +79,7 @@ function makeServer() {
     const [exe,prefix]=command === undefined ? interpreters[interpreter] : inlineInterpreters[interpreter];
     try {
       const result=await new Promise(resolve => {
-        execFile(exe,command === undefined ? [...prefix,script,...args] : [...prefix,command],{cwd:directory,timeout:timeoutMs,maxBuffer:65536,killSignal:"SIGKILL",env:{PATH:"/usr/local/bin:/usr/bin:/bin",HOME:root,LANG:"C.UTF-8"}},(error,stdout,stderr)=>resolve({ok:!error,status:error?"FAILED":"SUCCEEDED",exitCode:error?.code??0,signal:error?.signal??null,stdout,stderr,uid:process.getuid()}));
+        execFile(exe,command === undefined ? [...prefix,script,...args] : [...prefix,command],{cwd:directory,timeout:timeoutMs,maxBuffer:65536,killSignal:"SIGKILL",env:executionEnvironment()},(error,stdout,stderr)=>resolve({ok:!error,status:error?"FAILED":"SUCCEEDED",exitCode:error?.code??0,signal:error?.signal??null,stdout,stderr,uid:process.getuid()}));
       });
       return reply(result,!result.ok);
     } finally { busy=false; }
