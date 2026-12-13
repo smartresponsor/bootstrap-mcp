@@ -39,6 +39,15 @@ empty capability sets. Do not expose the rest of alex's home directory.
   SSH keys, signing keys, tokens, or global Git config into service state.
   Remote Git authentication and commit signing must use an independently
   approved mechanism; they are not supplied by this ownership correction.
+  For owner-approved SSH agent integration, an administrator may expose only
+  the existing owner agent socket at a verified path, set SSH_AUTH_SOCK in the
+  service environment, and keep the child HOME separate. The execution
+  environment forwards only this explicitly configured variable, not the
+  caller environment or private key files. Keep host-key verification enabled.
+  Verify agent identity, Git read/write authorization and signing independently.
+  Do not expose the full home, assume an agent socket path, or enable a new
+  credential without owner approval. If no authorized agent is available, Git
+  publication remains blocked.
 - Inventory nested mounts, external dependency targets and symlinks. Reject
   unexpected host mounts; do not expand the sandbox to satisfy tests.
 - Verify systemd unit syntax and the effective host namespace. Preserve
