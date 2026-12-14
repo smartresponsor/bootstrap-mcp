@@ -3,7 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { createServer } from "node:http";
-import { execFile } from "node:child_process";
+import { ExecutionPool, executionScope, integerSetting } from "./execution-pool.mjs";
 import { realpathSync, statSync, readFileSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
@@ -29,7 +29,10 @@ function executionEnvironment() {
     ...(process.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK } : {})
   };
 }
-let busy = false;
+const pool = new ExecutionPool({
+  concurrency: integerSetting("AEQH_MAX_CONCURRENCY", 4, 1, 16),
+  queueLimit: integerSetting("AEQH_MAX_QUEUE", 16, 0, 128)
+});
 function resolveInside(relative, type) {
   if (path.isAbsolute(relative)) throw Error("Relative path required");
   const resolved = realpathSync(path.resolve(root, relative));
@@ -38,7 +41,7 @@ function resolveInside(relative, type) {
   if (type === "file" ? !s.isFile() : !s.isDirectory()) throw Error("Invalid path type");
   return resolved;
 }
-function makeServer() {
+function makeServer(disconnectSignal) {
   const server = new McpServer({name:"aeqh-native-bootstrap", version:"0.1.1"});
   const reply = (obj, error=false) => ({content:[{type:"text",text:JSON.stringify(obj)}],isError:error});
   server.registerTool("execution", {
@@ -51,8 +54,7 @@ function makeServer() {
       args:z.array(z.string().max(1000)).max(32).default([]),
       timeoutMs:z.number().int().min(1000).max(120000).default(30000)
     }).strict().shape
-  }, async ({interpreter,scriptPath,command,cwd,args,timeoutMs}) => {
-    if (busy) return reply({ok:false,status:"BUSY"},true);
+  }, async ({interpreter,scriptPath,command,cwd,args,timeoutMs}, extra) => {
     let script, directory;
     if ((scriptPath === undefined) === (command === undefined) || (command !== undefined && args.length)) {
       return reply({ok:false,status:"INVALID_INPUT",error:"Supply exactly one of scriptPath or command; args are for scriptPath only"},true);
@@ -64,14 +66,13 @@ function makeServer() {
         if (!script.endsWith(interpreters[interpreter][2])) throw Error("Interpreter and extension mismatch");
       }
     } catch(e) { return reply({ok:false,status:"PATH_REJECTED",error:e.message},true); }
-    busy=true;
     const [exe,prefix]=command === undefined ? interpreters[interpreter] : inlineInterpreters[interpreter];
-    try {
-      const result=await new Promise(resolve => {
-        execFile(exe,command === undefined ? [...prefix,script,...args] : [...prefix,command],{cwd:directory,timeout:timeoutMs,maxBuffer:65536,killSignal:"SIGKILL",env:executionEnvironment()},(error,stdout,stderr)=>resolve({ok:!error,status:error?"FAILED":"SUCCEEDED",exitCode:error?.code??0,signal:error?.signal??null,stdout,stderr,uid:process.getuid()}));
-      });
-      return reply(result,!result.ok);
-    } finally { busy=false; }
+    const signal = disconnectSignal ? AbortSignal.any([extra.signal, disconnectSignal]) : extra.signal;
+    const result = await pool.run({
+      exe, argv: command === undefined ? [...prefix,script,...args] : [...prefix,command],
+      directory, scope: executionScope(root, directory), timeoutMs, env: executionEnvironment()
+    }, signal);
+    return reply(result,!result.ok);
   });
   return server;
 }
@@ -92,9 +93,10 @@ if (process.argv[2] === "--stdio") {
     if(req.method!=="POST"){res.writeHead(405).end();return;}
     const size=Number(req.headers["content-length"]);
     if(!Number.isInteger(size)||size<1||size>65536){res.writeHead(413).end();return;}
-    const server=makeServer();
+    const disconnected = new AbortController();
+    const server=makeServer(disconnected.signal);
     const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
-    res.once("close",()=>{void server.close();});
+    res.once("close",()=>{if(!res.writableFinished) disconnected.abort(); void server.close();});
     try{await server.connect(transport);await transport.handleRequest(req,res);}
     catch{if(!res.headersSent)res.writeHead(500);res.end();}
   });
