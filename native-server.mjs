@@ -50,7 +50,7 @@ function makeServer(disconnectSignal) {
       interpreter:z.enum(["bash","python","powershell"]),
       scriptPath:z.string().min(1).max(500).optional(),
       command:z.string().min(1).max(16384).optional(),
-      cwd:z.string().max(500).default("."),
+      cwd:z.string().max(500).optional().describe('Explicit workspace-relative working directory. Use "." only for intentionally workspace-wide execution.'),
       args:z.array(z.string().max(1000)).max(32).default([]),
       timeoutMs:z.number().int().min(1000).max(120000).default(30000)
     }).strict().shape
@@ -58,6 +58,9 @@ function makeServer(disconnectSignal) {
     let script, directory;
     if ((scriptPath === undefined) === (command === undefined) || (command !== undefined && args.length)) {
       return reply({ok:false,status:"INVALID_INPUT",error:"Supply exactly one of scriptPath or command; args are for scriptPath only"},true);
+    }
+    if (cwd === undefined || cwd.trim() === "") {
+      return reply({ok:false,status:"CWD_REQUIRED",error:'Specify a workspace-relative cwd. Use "." only for intentionally workspace-wide execution.'},true);
     }
     try {
       directory=resolveInside(cwd,"directory");
