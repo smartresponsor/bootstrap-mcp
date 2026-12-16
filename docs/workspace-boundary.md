@@ -82,3 +82,5 @@ Rollback: restore the previous installed unit/drop-ins and verified previous
 state layout and ownership, reload systemd, start only the previous Bootstrap
 service, and verify transport/execution health. No Console MCP or unrelated
 production service activation is authorized here.
+
+See [GitHub credential and signing admission](github-credential-admission.md) for the separate owner-side admission and native qualification gate.
