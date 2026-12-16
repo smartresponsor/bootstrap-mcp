@@ -27,7 +27,8 @@ GitHub API authentication are three independent acceptance gates.
 2. An authorized administrator validates the existing owner-side mechanism,
    actual key/repository scope, lifetime, revocation, identity and Git host-key
    trust. Use existing narrowly scoped typed Git Facade operations for
-   delegation until a separately authorized native admission is proven.
+   delegated Git publication; native admission is a separate optional
+   capability and must not block ordinary engineering work.
 3. A generic Bootstrap command must not receive broad personal agent access
    or an owner-wide token merely because it has the same UID. If an existing
    owner-managed constrained agent is expressly admitted, expose only that
@@ -41,6 +42,22 @@ GitHub API authentication are three independent acceptance gates.
 5. If the permitted mechanism cannot be validated, stop at BLOCKED; do not
    silently fall back to a different credential or pretend the delegated
    publication qualifies the Bootstrap endpoint.
+
+## Supported split execution workflow
+
+Bootstrap executes source preparation, builds and regression tests within its
+admitted workspace. The existing Git Facade owns typed Git reads, reviewed
+merges, signed commits and non-force publication. The independently authorized
+GitHub connector owns remote API operations, PRs and signature verification.
+The three capabilities compose without transferring a credential between
+executors or requiring a new orchestration service.
+
+Before publication, record the exact checkout and tested tree, use the Git
+Facade's guarded operations and verify the published SHA and GitHub signature
+independently. A denied mutation must remain denied until its documented
+precondition is safely corrected; do not fall back to unguarded Git writes.
+A successful split execution is not proof of direct Bootstrap credential
+admission. Keep that qualification separately tracked and fail closed.
 
 ## Qualification (native MCP, not an owner shell)
 
