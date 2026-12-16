@@ -25,6 +25,7 @@ for (const configured of [false, true]) {
       await client.connect(transport);
       const result = await client.callTool({ name: 'execution', arguments: {
         interpreter: 'bash',
+        cwd: '.',
         command: 'printf "%s\\n" "${SSH_AUTH_SOCK:-unset}" "${AEQH_TEST_SECRET:-unset}"',
         timeoutMs: 3000
       }});

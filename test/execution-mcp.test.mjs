@@ -76,6 +76,20 @@ test('HTTP sessions share the bounded pool and disconnect cancels running work',
     await delay(40);
   }
   assert.ok(ready);
+  for (const cwd of [undefined, '', '   ']) {
+    const result = await run(cwd, 'touch rejected-cwd');
+    assert.equal(result.status, 'CWD_REQUIRED');
+    assert.equal(existsSync(path.join(root, 'rejected-cwd')), false);
+  }
+  const broad = run('.', 'touch root-started; sleep 0.6');
+  for (let i = 0; i < 50 && !existsSync(path.join(root, 'root-started')); i++) await delay(20);
+  assert.ok(existsSync(path.join(root, 'root-started')));
+  const behindRoot = run('b', 'printf behind-root');
+  assert.equal((await broad).status, 'SUCCEEDED');
+  const afterRoot = await behindRoot;
+  assert.equal(afterRoot.stdout, 'behind-root');
+  assert.ok(afterRoot.queueMs >= 250, 'explicit root scope must retain exclusivity');
+
   const abort = new AbortController();
   const first = run('a', 'touch started; sleep 2; touch unexpected', 3000, abort.signal);
   const aborted = assert.rejects(first, { name: 'AbortError' });
