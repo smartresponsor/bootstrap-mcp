@@ -44,14 +44,28 @@ test('HTTP sessions share the bounded pool and disconnect cancels running work',
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['a', 'b']) mkdirSync(path.join(root, dir));
   const token = 'a'.repeat(64);
-  writeFileSync(path.join(root, 'bootstrap-token'), token);
+  const credentials = mkdtempSync(path.join(tmpdir(), 'bootstrap-http-credentials-'));
+  t.after(() => rmSync(credentials, {recursive:true,force:true}));
+  writeFileSync(path.join(credentials, 'bootstrap-token'), token, {mode:0o600});
+  const socketPath = path.join(root, 'executor.sock');
+  const fixture = fileURLToPath(new URL('./fixtures/http-ipc-fixture.mjs', import.meta.url));
+  const executor = spawn(process.execPath, [fixture, 'executor', socketPath], {
+    env: {PATH:'/usr/bin:/bin',AEQH_WORKSPACE:root,AEQH_MAX_CONCURRENCY:'2',AEQH_MAX_QUEUE:'2'},
+    stdio: ['ignore','pipe','inherit']
+  });
+  const executorClosed = new Promise(resolve => executor.once('close',resolve));
+  t.after(async () => {executor.kill('SIGKILL'); await executorClosed;});
+  await new Promise((resolve,reject) => {
+    const timer=setTimeout(()=>reject(Error('executor fixture startup timeout')),5000);
+    executor.stdout.once('data', value=>{clearTimeout(timer); assert.equal(value.toString(),'READY\n'); resolve();});
+    executor.once('exit',()=>{clearTimeout(timer);reject(Error('executor fixture exited'));});
+  });
   const reservation = createServer();
   await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve));
   const port = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
-  const server = spawn(process.execPath, [fileURLToPath(new URL('../native-server.mjs', import.meta.url)), '--http'], {
-    env: { PATH: '/usr/bin:/bin', AEQH_WORKSPACE: root, CREDENTIALS_DIRECTORY: root,
-      AEQH_PORT: String(port), AEQH_MAX_CONCURRENCY: '2', AEQH_MAX_QUEUE: '2' },
+  const server = spawn(process.execPath, [fixture, 'transport', socketPath], {
+    env: { PATH: '/usr/bin:/bin', CREDENTIALS_DIRECTORY: credentials, AEQH_TEST_SECRET:'synthetic-only', AEQH_PORT: String(port) },
     stdio: ['ignore', 'ignore', 'inherit']
   });
   const closed = new Promise(resolve => server.once('close', resolve));
@@ -76,6 +90,14 @@ test('HTTP sessions share the bounded pool and disconnect cancels running work',
     await delay(40);
   }
   assert.ok(ready);
+  const noAuth = await fetch(url, {method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  assert.equal(noAuth.status,401);
+  const rejected = await fetch(url, {method:'POST',headers:{...headers,authorization:'Bearer '+'b'.repeat(64)},body:'{}'});
+  assert.equal(rejected.status,401);
+  // The executor process itself, not merely its shell, receives no synthetic
+  // transport credential environment. This is not a cross-UID proof.
+  const result = await run('a', 'printf "%s\\n" "${CREDENTIALS_DIRECTORY:-unset}" "${AEQH_TEST_SECRET:-unset}" "${SSH_AUTH_SOCK:-unset}"');
+  assert.equal(result.stdout,'unset\nunset\nunset\n');
   for (const cwd of [undefined, '', '   ']) {
     const result = await run(cwd, 'touch rejected-cwd');
     assert.equal(result.status, 'CWD_REQUIRED');

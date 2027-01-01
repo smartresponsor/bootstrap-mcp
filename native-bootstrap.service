@@ -1,34 +1,36 @@
 [Unit]
-Description=Temporary native nonroot AEQH engineering MCP
-After=network.target
+Description=AEQH Bootstrap MCP authenticated HTTP transport
+Requires=native-bootstrap-executor.socket
+After=network.target native-bootstrap-executor.socket
 
 [Service]
 Type=simple
 DynamicUser=no
-User=alex
-Group=alex
-StateDirectory=aeqh-native
-StateDirectoryMode=0700
-WorkingDirectory=/var/lib/aeqh-native
-Environment=AEQH_WORKSPACE=/home/alex/smartresponse
-Environment=AEQH_EXEC_HOME=/var/lib/aeqh-native
+User=aeqh-transport
+Group=aeqh-transport
+WorkingDirectory=/
 Environment=AEQH_PORT=18768
+UnsetEnvironment=SSH_AUTH_SOCK AEQH_WORKSPACE AEQH_EXEC_HOME
 LoadCredential=bootstrap-token:/etc/aeqh-native/bootstrap-token
-ExecStartPre=/usr/bin/test -r /home/alex/smartresponse
-ExecStartPre=/usr/bin/test -w /home/alex/smartresponse
-ExecStartPre=/usr/bin/test -x /home/alex/smartresponse
 ExecStart=/usr/bin/node /opt/aeqh-native/native-server.mjs --http
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=tmpfs
-BindPaths=/home/alex/smartresponse
-ReadWritePaths=/home/alex/smartresponse
+ProtectHome=yes
+InaccessiblePaths=-/srv/aeqh-workspace -/var/lib/aeqh-native -/var/lib/aeqh-native-executor -/etc/aeqh-native
 PrivateTmp=yes
 PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+RestrictNamespaces=yes
 RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=~@debug process_vm_readv process_vm_writev kcmp
+SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
 AmbientCapabilities=
 KillMode=control-group

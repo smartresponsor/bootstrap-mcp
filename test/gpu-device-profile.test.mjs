@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const unit = readFileSync(new URL("../native-bootstrap.service", import.meta.url), "utf8");
-const profile = readFileSync(new URL("../ops/systemd/native-bootstrap.service.d/92-computing-gpu.conf", import.meta.url), "utf8");
+const unit = readFileSync(new URL("../native-bootstrap-executor.service", import.meta.url), "utf8");
+const profile = readFileSync(new URL("../ops/systemd/native-bootstrap-executor.service.d/92-computing-gpu.conf", import.meta.url), "utf8");
 test("ordinary CPU Bootstrap retains private devices", () => {
   assert.match(unit, /^PrivateDevices=yes$/m);
   assert.doesNotMatch(unit, /^DeviceAllow=|\/dev\/nvidia/m);

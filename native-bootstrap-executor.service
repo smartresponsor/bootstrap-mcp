@@ -1,0 +1,53 @@
+[Unit]
+Description=AEQH Bootstrap MCP credential-free command executor
+Requires=native-bootstrap-executor.socket
+After=native-bootstrap-executor.socket
+PartOf=native-bootstrap.service
+
+[Service]
+Type=simple
+DynamicUser=no
+User=aeqh-executor
+Group=aeqh-executor
+StateDirectory=aeqh-native-executor
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/aeqh-native-executor
+Environment=AEQH_WORKSPACE=/srv/aeqh-workspace
+Environment=AEQH_EXEC_HOME=/var/lib/aeqh-native-executor
+# This dedicated workspace must be owned by the executor and explicitly admitted.
+ExecStartPre=/usr/bin/test -O /srv/aeqh-workspace
+ExecStartPre=/usr/bin/test -r /srv/aeqh-workspace
+ExecStartPre=/usr/bin/test -w /srv/aeqh-workspace
+ExecStartPre=/usr/bin/test -x /srv/aeqh-workspace
+ExecStart=/usr/bin/node /opt/aeqh-native/native-executor.mjs
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/srv/aeqh-workspace
+ReadWritePaths=/srv/aeqh-workspace
+# The socket is passed as an inherited fd. No host runtime socket namespace or
+# pathname is available to execution code; new AF_UNIX sockets are forbidden.
+TemporaryFileSystem=/run:ro
+InaccessiblePaths=-/etc/aeqh-native -/var/lib/aeqh-native -/var/lib/aeqh-native-transport
+InaccessiblePaths=-/var/lib/lxd -/var/lib/incus -/var/snap/lxd -/var/lib/docker -/var/lib/containerd
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=~@debug process_vm_readv process_vm_writev kcmp io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+KillMode=control-group
+UMask=0077
+RuntimeMaxSec=24h
+Restart=no

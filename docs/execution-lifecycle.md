@@ -15,4 +15,4 @@ Run regressions as the canonical nonroot engineering owner:
 
     node --test test/*.test.mjs
 
-Deployment must install both native-server.mjs and execution-pool.mjs in the same runtime directory, preserve the existing systemd overrides, and verify the installed version after an authorized restart. Do not restart the executor from its own in-flight request.
+HTTP transport and executor are separate identities and processes. Install all top-level .mjs modules and the three units together from the same pinned source. The executor pool retains the same lifecycle semantics through private framed IPC, including cancellation when the transport disconnects. EXECUTOR_UNAVAILABLE means no IPC request was dispatched; EXECUTOR_RESULT_UNKNOWN means it may have started. Never blindly retry an ambiguous mutation. See [split HTTP transport qualification](http-transport-isolation.md). Do not restart either service from an in-flight request.
