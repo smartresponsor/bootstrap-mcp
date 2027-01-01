@@ -1,0 +1,14 @@
+[Unit]
+Description=Private Bootstrap transport-to-executor request socket
+PartOf=native-bootstrap.service
+
+[Socket]
+ListenStream=/run/aeqh-bootstrap-executor.sock
+SocketUser=aeqh-transport
+SocketGroup=aeqh-transport
+SocketMode=0600
+Accept=no
+Service=native-bootstrap-executor.service
+FileDescriptorName=execution
+Backlog=160
+RemoveOnStop=yes

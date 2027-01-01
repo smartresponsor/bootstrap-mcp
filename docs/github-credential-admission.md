@@ -1,5 +1,7 @@
 # GitHub credential and signing admission
 
+**HTTP isolation migration:** this owner-side credential mechanism is for trusted local STDIO or separately qualified workflows, not the split HTTP executor. The default HTTP executor does not accept an SSH agent, has no host networking, and must not receive owner credentials. See [HTTP isolation](http-transport-isolation.md).
+
 Related: bootstrap-mcp #7; Vikunja #495. This is a source-only qualification
 contract, not an installed credential or permission grant.
 
